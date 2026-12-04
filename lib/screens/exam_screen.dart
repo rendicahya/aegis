@@ -11,7 +11,9 @@ import '../services/session_store.dart';
 import '../widgets/password_dialog.dart';
 import 'home_screen.dart';
 
-enum _Phase { waitingForPin, running, violation }
+/// `stopped`: the violation limit was reached. The exam can't be resumed,
+/// only ended with the quit password.
+enum _Phase { waitingForPin, running, violation, stopped }
 
 class ExamScreen extends StatefulWidget {
   const ExamScreen({super.key, required this.config, this.identity})
@@ -60,6 +62,9 @@ class _ExamScreenState extends State<ExamScreen> {
   /// The exam's title, from the page.
   String? _pageTitle;
 
+  /// Calls for the exam page made before its webview existed.
+  final List<String> _pageCalls = [];
+
   ExamConfig get _config => widget.config;
 
   @override
@@ -67,7 +72,14 @@ class _ExamScreenState extends State<ExamScreen> {
     super.initState();
     _violations.addAll(widget.restoredViolations);
     if (widget.restored) {
-      _pendingViolation = 'Aplikasi ditutup paksa saat ujian berlangsung.';
+      if (_config.stopsAt(_violations.length)) {
+        // Killed after the exam was stopped: it stays stopped. Tell the page
+        // again in case the app died before it heard.
+        _phase = _Phase.stopped;
+        _callPage('aegisStopped', _violations.last.reason);
+      } else {
+        _pendingViolation = 'Aplikasi ditutup paksa saat ujian berlangsung.';
+      }
     }
     // Until the quit password is entered, relaunching the app resumes this exam.
     _store.save(_config, _violations);
@@ -112,12 +124,15 @@ class _ExamScreenState extends State<ExamScreen> {
         _pendingViolation = null;
         _flag(pending);
       }
-      if (!_webStarted) {
-        _webStarted = true;
-        await _createWebView();
-      }
     } else if (_phase == _Phase.running && !locked) {
       _flag('Sematan layar dilepas.');
+    }
+    // A stopped exam still loads its page, under the overlay, so the page
+    // can send answers waiting for a connection and learn the exam was stopped.
+    if (!_webStarted &&
+        (_phase == _Phase.running || _phase == _Phase.stopped)) {
+      _webStarted = true;
+      await _createWebView();
     }
   }
 
@@ -125,16 +140,26 @@ class _ExamScreenState extends State<ExamScreen> {
     if (_quitting || _phase != _Phase.running) return;
     setState(() {
       _violations.add(Violation(reason));
-      _phase = _Phase.violation;
+      _phase = _config.stopsAt(_violations.length)
+          ? _Phase.stopped
+          : _Phase.violation;
     });
     _store.save(_config, _violations);
     // An encrypted exam records violations with the answers, for the teacher.
-    if (_config.signIn) {
-      _web
-          ?.runJavaScript(
-            'window.aegisViolation && window.aegisViolation(${jsonEncode(reason)});',
-          )
-          .catchError((_) {});
+    _callPage('aegisViolation', reason);
+    if (_phase == _Phase.stopped) _callPage('aegisStopped', reason);
+  }
+
+  /// Calls `window.<function>(argument)` on an encrypted exam's page, if the
+  /// page defines it; queued until the page has loaded.
+  void _callPage(String function, String argument) {
+    if (!_config.signIn) return;
+    final js = 'window.$function && window.$function(${jsonEncode(argument)});';
+    final web = _web;
+    if (web == null) {
+      _pageCalls.add(js);
+    } else {
+      web.runJavaScript(js).catchError((_) {});
     }
   }
 
@@ -145,6 +170,7 @@ class _ExamScreenState extends State<ExamScreen> {
       'deviceId': await LockdownService.deviceId(),
       'platform': 'android',
       'app': 'Aegis/1.1',
+      'maxViolations': _config.maxViolations,
       if (identity != null) ...{
         'idToken': identity.idToken,
         'email': identity.email,
@@ -203,8 +229,18 @@ class _ExamScreenState extends State<ExamScreen> {
         onProgress: (p) {
           if (mounted) setState(() => _progress = p);
         },
-        onPageFinished: (_) {
-          if (_config.signIn) _sendIdentity(controller).catchError((_) {});
+        onPageFinished: (_) async {
+          if (!_config.signIn) return;
+          try {
+            await _sendIdentity(controller);
+            final calls = List.of(_pageCalls);
+            _pageCalls.clear();
+            for (final js in calls) {
+              await controller.runJavaScript(js);
+            }
+          } catch (_) {
+            // The page isn't the exam page (or went away); nothing to tell.
+          }
         },
       ),
     );
@@ -358,8 +394,16 @@ class _ExamScreenState extends State<ExamScreen> {
               _ViolationOverlay(
                 violation: _violations.last,
                 count: _violations.length,
-
+                limit: _config.maxViolations,
                 onResume: _resume,
+              ),
+            if (_phase == _Phase.stopped)
+              _ViolationOverlay(
+                violation: _violations.last,
+                count: _violations.length,
+                limit: _config.maxViolations,
+                stopped: true,
+                onResume: _quit,
               ),
           ],
         ),
@@ -415,12 +459,19 @@ class _ViolationOverlay extends StatelessWidget {
   const _ViolationOverlay({
     required this.violation,
     required this.count,
-
+    required this.limit,
     required this.onResume,
+    this.stopped = false,
   });
 
   final Violation violation;
   final int count;
+
+  /// The violation that stops the exam; 0 for none.
+  final int limit;
+
+  /// The limit was reached: the button ends the session instead of resuming.
+  final bool stopped;
 
   final VoidCallback onResume;
 
@@ -430,19 +481,38 @@ class _ViolationOverlay extends StatelessWidget {
     final time =
         '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}'
         ':${t.second.toString().padLeft(2, '0')}';
+    final color = stopped ? Colors.grey.shade900 : Colors.red.shade800;
+    final String advice;
+    if (stopped) {
+      advice =
+          'Batas $limit pelanggaran tercapai. Ujian dihentikan dan tidak bisa '
+          'dilanjutkan di HP ini. Panggil dosen/pengawas untuk mengakhiri sesi.';
+    } else if (limit > 0) {
+      final left = limit - count;
+      advice =
+          'Panggil dosen/pengawas untuk melanjutkan ujian.\n'
+          '${left == 1 ? 'Satu pelanggaran lagi' : '$left pelanggaran lagi'}, '
+          'ujian dihentikan.';
+    } else {
+      advice = 'Panggil dosen/pengawas untuk melanjutkan ujian.';
+    }
     return ColoredBox(
-      color: Colors.red.shade800,
+      color: color,
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.gpp_bad_outlined, size: 72, color: Colors.white),
+              Icon(
+                stopped ? Icons.block : Icons.gpp_bad_outlined,
+                size: 72,
+                color: Colors.white,
+              ),
               const SizedBox(height: 16),
-              const Text(
-                'Pelanggaran terdeteksi',
-                style: TextStyle(
+              Text(
+                stopped ? 'Ujian dihentikan' : 'Pelanggaran terdeteksi',
+                style: const TextStyle(
                   color: Colors.white,
                   fontSize: 24,
                   fontWeight: FontWeight.bold,
@@ -450,24 +520,25 @@ class _ViolationOverlay extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                '${violation.reason}\nPukul $time · pelanggaran ke-$count',
+                '${violation.reason}\nPukul $time · pelanggaran ke-$count'
+                '${limit > 0 ? ' dari $limit' : ''}',
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white, fontSize: 16),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Panggil dosen/pengawas untuk melanjutkan ujian.',
+              Text(
+                advice,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white70),
+                style: const TextStyle(color: Colors.white70),
               ),
               const SizedBox(height: 24),
               FilledButton(
                 style: FilledButton.styleFrom(
                   backgroundColor: Colors.white,
-                  foregroundColor: Colors.red.shade800,
+                  foregroundColor: color,
                 ),
                 onPressed: onResume,
-                child: const Text('Lanjutkan ujian'),
+                child: Text(stopped ? 'Akhiri sesi' : 'Lanjutkan ujian'),
               ),
             ],
           ),

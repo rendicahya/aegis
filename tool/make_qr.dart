@@ -24,6 +24,12 @@ Future<void> main(List<String> args) async {
   final url = options['url'] ?? _usage('--url wajib diisi.');
   final password = options['password'] ?? _usage('--password wajib diisi.');
 
+  final limitOption = options['max-violations'];
+  final maxViolations = limitOption == null
+      ? ExamConfig.defaultMaxViolations
+      : int.tryParse(limitOption) ??
+            _usage('--max-violations harus berupa angka.');
+
   final String payload;
   final ExamConfig config;
   try {
@@ -32,6 +38,7 @@ Future<void> main(List<String> args) async {
       url: url,
       allowedHosts: options['hosts']?.split(',').map((h) => h.trim()).toList(),
       quitPassword: password,
+      maxViolations: maxViolations,
     );
     // Round-trip through the app's parser so a bad config fails here, not in
     // the exam room.
@@ -50,6 +57,9 @@ Future<void> main(List<String> args) async {
     'Password : ${password.length} karakter, PBKDF2 '
     '${config.quitPassword.iterations} iterasi',
   );
+  stderr.writeln(
+    'Batas    : ${config.maxViolations == 0 ? 'tanpa batas pelanggaran' : 'ujian dihentikan pada pelanggaran ke-${config.maxViolations}'}',
+  );
   stderr.writeln('ConfigKey: ${config.configKey}');
   if (password.length < 12) {
     stderr.writeln(
@@ -66,7 +76,9 @@ Never _usage(String error) {
   stderr.writeln(
     'Pemakaian: dart run tool/make_qr.dart --url <https://...> '
     '--password <minimal ${QuitPassword.minLength} karakter> '
-    '[--name <nama>] [--hosts <host1,*.host2>]',
+    '[--name <nama>] [--hosts <host1,*.host2>] '
+    '[--max-violations <0-${ExamConfig.maxMaxViolations}, '
+    'default ${ExamConfig.defaultMaxViolations}, 0 = tanpa batas>]',
   );
   exit(64);
 }

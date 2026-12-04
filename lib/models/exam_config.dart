@@ -24,18 +24,22 @@ class ExamConfigException implements Exception {
 ///   "url": "https://lms.example.ac.id/mod/quiz/view.php?id=42",
 ///   "allowedHosts": ["lms.example.ac.id", "*.gstatic.com"],
 ///   "quitPassword": {"alg": "pbkdf2-sha256", "iter": 100000,
-///                    "salt": "<base64url>", "hash": "<base64url>"}
+///                    "salt": "<base64url>", "hash": "<base64url>"},
+///   "maxViolations": 3
 /// }
 /// ```
 ///
 /// `allowedHosts` defaults to the host of `url`. `quitPassword` is required:
-/// the exam can only be ended with the proctor's password.
+/// the exam can only be ended with the proctor's password. `maxViolations`
+/// (default [defaultMaxViolations], 0 = no limit) is the violation at which
+/// the exam is stopped for good; see [maxViolations].
 ///
 /// Exams from the exam web app come as `AEGIS2:` codes, encrypted (see [QrCrypto]) so
 /// students can't read where the questions come from:
-/// `{"v": 2, "u": "<exam page>", "p": [iterations, "<salt>", "<hash>"]}`, `p`
-/// being the quit password as above. For those the student signs in with
-/// Google first ([signIn]), and the exam page learns who they are.
+/// `{"v": 2, "u": "<exam page>", "p": [iterations, "<salt>", "<hash>"], "m": 3}`,
+/// `p` being the quit password and `m` the optional `maxViolations` as above.
+/// For those the student signs in with Google first ([signIn]), and the exam
+/// page learns who they are.
 class ExamConfig {
   ExamConfig({
     required this.raw,
@@ -45,10 +49,32 @@ class ExamConfig {
     required this.quitPassword,
     required this.configKey,
     this.signIn = false,
+    this.maxViolations = defaultMaxViolations,
   });
 
   static const scheme = 'aegis:';
   static const supportedVersion = 1;
+
+  static const defaultMaxViolations = 3;
+  static const maxMaxViolations = 99;
+
+  /// The violation at which the exam is stopped: the exam page is closed for
+  /// good and the phone stays locked until the proctor's quit password ends
+  /// the session. Earlier violations can be resumed with the password. 0 means
+  /// no limit.
+  final int maxViolations;
+
+  /// Whether [violationCount] violations stop the exam.
+  bool stopsAt(int violationCount) =>
+      maxViolations > 0 && violationCount >= maxViolations;
+
+  static int _parseMaxViolations(Object? value) {
+    if (value == null) return defaultMaxViolations;
+    if (value is int && value >= 0 && value <= maxMaxViolations) return value;
+    throw ExamConfigException(
+      'Batas pelanggaran harus bilangan bulat 0–$maxMaxViolations.',
+    );
+  }
 
   /// The private key for encrypted exam codes, given to the build with
   /// `--dart-define-from-file=secrets.json` (see README).
@@ -71,7 +97,9 @@ class ExamConfig {
 
   static ExamConfig parse(String raw, {String privateKey = qrPrivateKey}) {
     final text = raw.trim();
-    if (text.startsWith(QrCrypto.scheme)) return _parseEncrypted(text, privateKey);
+    if (text.startsWith(QrCrypto.scheme)) {
+      return _parseEncrypted(text, privateKey);
+    }
     if (!text.toLowerCase().startsWith(scheme)) {
       throw ExamConfigException('QR ini bukan konfigurasi ujian Aegis.');
     }
@@ -137,6 +165,7 @@ class ExamConfig {
       allowedHosts: allowedHosts,
       quitPassword: quitPassword,
       configKey: sha256.convert(utf8.encode(json)).toString(),
+      maxViolations: _parseMaxViolations(decoded['maxViolations']),
     );
   }
 
@@ -186,8 +215,10 @@ class ExamConfig {
       quitPassword: quitPassword,
       configKey: sha256.convert(utf8.encode(jsonEncode(data))).toString(),
       signIn: true,
+      maxViolations: _parseMaxViolations(data['m']),
     );
   }
+
   /// Builds the QR content for a configuration. Used by the proctor tool.
   static String encode({
     required String name,
@@ -195,7 +226,9 @@ class ExamConfig {
     required String quitPassword,
     List<String>? allowedHosts,
     int iterations = QuitPassword.defaultIterations,
+    int maxViolations = defaultMaxViolations,
   }) {
+    _parseMaxViolations(maxViolations);
     if (quitPassword.length < QuitPassword.minLength) {
       throw ExamConfigException(
         'Quit password minimal ${QuitPassword.minLength} karakter.',
@@ -210,6 +243,7 @@ class ExamConfig {
         quitPassword,
         iterations: iterations,
       ).toJson(),
+      'maxViolations': maxViolations,
     });
     return scheme + base64Url.encode(utf8.encode(json)).replaceAll('=', '');
   }

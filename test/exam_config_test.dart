@@ -105,6 +105,27 @@ void main() {
       expect(config.name, 'exam.test');
     });
 
+    test('maxViolations defaults to 3; 0 means no limit', () {
+      final byDefault = ExamConfig.parse(_qr(_valid()));
+      expect(byDefault.maxViolations, ExamConfig.defaultMaxViolations);
+      expect(byDefault.stopsAt(2), isFalse);
+      expect(byDefault.stopsAt(3), isTrue);
+
+      final none = ExamConfig.parse(_qr(_valid({'maxViolations': 0})));
+      expect(none.stopsAt(1000), isFalse);
+
+      final one = ExamConfig.parse(
+        ExamConfig.encode(
+          name: 'x',
+          url: 'https://a.test',
+          quitPassword: 'rahasia-dosen',
+          iterations: QuitPassword.minIterations,
+          maxViolations: 1,
+        ),
+      );
+      expect(one.stopsAt(1), isTrue);
+    });
+
     test('accepts unpadded base64 and surrounding whitespace', () {
       final payload = _qr(_valid()).replaceAll('=', '');
       expect(ExamConfig.parse('  $payload\n').url.host, 'exam.test');
@@ -128,6 +149,10 @@ void main() {
       ('bad hosts', _qr(_valid({'allowedHosts': 'exam.test'}))),
       ('no quit password', _qr(_valid({'quitPassword': null}))),
       ('old SHA-256 quit password', _qr(_valid({'quitPassword': 'ab' * 32}))),
+      ('negative maxViolations', _qr(_valid({'maxViolations': -1}))),
+      ('fractional maxViolations', _qr(_valid({'maxViolations': 2.5}))),
+      ('text maxViolations', _qr(_valid({'maxViolations': '3'}))),
+      ('huge maxViolations', _qr(_valid({'maxViolations': 100}))),
     ]) {
       test('rejects $label', () {
         expect(

@@ -45,7 +45,10 @@ class LockdownService {
   /// hash of Android's ID leaves the phone.
   static Future<String> deviceId() async {
     final id = await _channel.invokeMethod<String>('deviceId') ?? '';
-    return sha256.convert(utf8.encode('aegis-device:$id')).toString().substring(0, 32);
+    return sha256
+        .convert(utf8.encode('aegis-device:$id'))
+        .toString()
+        .substring(0, 32);
   }
 
   void dispose() => _channel.setMethodCallHandler(null);

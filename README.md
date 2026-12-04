@@ -15,6 +15,13 @@ mode terkunci.
 - **Deteksi pelanggaran**: sematan dilepas, panel notifikasi ditarik, dialog
   sistem, atau aplikasi ditinggalkan. Muncul layar merah yang hanya bisa
   ditutup dengan quit password.
+- **Batas pelanggaran** (`maxViolations`, default 3): pada pelanggaran ke-N
+  ujian **dihentikan**. Halaman ujian tidak bisa dilanjutkan, HP tetap dalam
+  sesi ujian, dan hanya quit password dosen yang bisa mengakhiri sesi. Ujian
+  tidak berhenti otomatis, agar pelanggaran tidak bisa dipakai sebagai jalan
+  keluar.
+- Upaya screenshot **tidak bisa dideteksi**, hanya digagalkan: Android tidak
+  memberi tahu aplikasi ber-`FLAG_SECURE` saat pengguna mencoba screenshot.
 - **Sesi tahan tutup paksa**: sesi ujian disimpan di perangkat. Kalau aplikasi
   ditutup paksa, Aegis langsung kembali ke ujian saat dibuka lagi, dan
   kejadian itu dicatat sebagai pelanggaran.
@@ -36,7 +43,8 @@ mode terkunci.
 dart run tool/make_qr.dart --name "UTS Kalkulus" \
   --url "https://lms.example.ac.id/mod/quiz/view.php?id=42" \
   --hosts "lms.example.ac.id,*.gstatic.com" \
-  --password "kuda-lari-pagi-2026"
+  --password "kuda-lari-pagi-2026" \
+  --max-violations 3
 ```
 
 `--password` wajib diisi, minimal 8 karakter, dan **disarankan 12+ karakter**.
@@ -55,6 +63,7 @@ Format QR: `aegis:` + base64url dari JSON berikut:
 | `name`             | tidak | Nama ujian di bilah atas                                       |
 | `allowedHosts`     | tidak | Host yang boleh dibuka; `*.domain` = domain + subdomain. Default: host dari `url` |
 | `quitPassword`     | ya    | `{"alg":"pbkdf2-sha256","iter":…,"salt":…,"hash":…}` (base64url), quit password untuk keluar/melanjutkan |
+| `maxViolations`    | tidak | Pelanggaran ke berapa ujian dihentikan (0–99). Default `3`; `0` = tanpa batas |
 
 Halaman ujian biasanya memuat aset dari host lain (CDN, font, login SSO).
 Tambahkan host-host itu ke `allowedHosts`, lalu uji dulu sebelum ujian.
@@ -75,7 +84,12 @@ mahasiswa tidak bisa membaca dari mana soal diambil.
    siapa mahasiswanya dan ID HP ini (hash dari `ANDROID_ID`), lewat
    `window.__aegis`.
 3. Setiap HP hanya bisa dipakai oleh satu mahasiswa per ujian.
-4. Pelanggaran juga dikirim ke halaman (`window.aegisViolation`).
+4. Pelanggaran juga dikirim ke halaman (`window.aegisViolation(alasan)`). Saat
+   batas pelanggaran tercapai, Aegis memanggil `window.aegisStopped(alasan)`.
+   Halaman tetap dimuat di bawah layar "Ujian dihentikan", supaya jawaban yang
+   belum terkirim masih bisa dikirim. Batasnya diambil dari field opsional `m`
+   di QR (default 3, 0 = tanpa batas), dan halaman bisa membacanya di
+   `window.__aegis.maxViolations`.
 5. Halaman melaporkan statusnya lewat channel `AegisBridge`. Saat keluar, Aegis
    memperingatkan bila masih ada jawaban yang belum terkirim ke server.
 

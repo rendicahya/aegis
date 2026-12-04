@@ -30,8 +30,7 @@ class _SignInScreenState extends State<SignInScreen> {
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
-          builder: (_) =>
-              ExamScreen(config: widget.config, identity: identity),
+          builder: (_) => ExamScreen(config: widget.config, identity: identity),
         ),
       );
     } on GoogleSignInException catch (e) {

@@ -26,6 +26,8 @@ void main() {
   test('an encrypted exam needs sign-in and keeps the quit password', () async {
     final config = ExamConfig.parse(examCode, privateKey: testPrivateKey);
     expect(config.signIn, isTrue);
+    // The code has no `m`, so the default violation limit applies.
+    expect(config.maxViolations, ExamConfig.defaultMaxViolations);
     expect(config.raw, examCode);
     expect(config.url.fragment, 'abc123');
     expect(config.allowedHosts, ['example.org']);
