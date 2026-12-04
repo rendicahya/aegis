@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../models/exam_config.dart';
+import '../services/google_auth.dart';
 import '../services/lockdown_service.dart';
 import '../services/session_store.dart';
 import '../widgets/password_dialog.dart';
@@ -12,17 +14,22 @@ import 'home_screen.dart';
 enum _Phase { waitingForPin, running, violation }
 
 class ExamScreen extends StatefulWidget {
-  const ExamScreen({super.key, required this.config})
+  const ExamScreen({super.key, required this.config, this.identity})
     : restoredViolations = const [],
       restored = false;
 
-  /// Re-enters an exam that was still running when the app was killed.
+  /// Re-enters an exam that was still running when the app was killed. A
+  /// web exam page is still signed in from before, in the webview.
   ExamScreen.restore({super.key, required ExamSession session})
     : config = session.config,
+      identity = null,
       restoredViolations = session.violations,
       restored = true;
 
   final ExamConfig config;
+
+  /// The student, for an encrypted exam ([ExamConfig.signIn]).
+  final StudentIdentity? identity;
   final List<Violation> restoredViolations;
   final bool restored;
 
@@ -45,6 +52,13 @@ class _ExamScreenState extends State<ExamScreen> {
 
   /// Raised as soon as the restored exam is locked again.
   String? _pendingViolation;
+
+  /// What a web exam page last reported: wait, intro, running, pending
+  /// (answers not yet on the server), sent, or error.
+  String _pageState = '';
+
+  /// The exam's title, from the page.
+  String? _pageTitle;
 
   ExamConfig get _config => widget.config;
 
@@ -114,6 +128,47 @@ class _ExamScreenState extends State<ExamScreen> {
       _phase = _Phase.violation;
     });
     _store.save(_config, _violations);
+    // An encrypted exam records violations with the answers, for the teacher.
+    if (_config.signIn) {
+      _web
+          ?.runJavaScript(
+            'window.aegisViolation && window.aegisViolation(${jsonEncode(reason)});',
+          )
+          .catchError((_) {});
+    }
+  }
+
+  /// Hands the exam page who the student is and which phone this is.
+  Future<void> _sendIdentity(WebViewController controller) async {
+    final identity = widget.identity;
+    final bridge = {
+      'deviceId': await LockdownService.deviceId(),
+      'platform': 'android',
+      'app': 'Aegis/1.1',
+      if (identity != null) ...{
+        'idToken': identity.idToken,
+        'email': identity.email,
+        'name': identity.name,
+      },
+    };
+    await controller.runJavaScript(
+      'window.__aegis = ${jsonEncode(bridge)};'
+      "window.dispatchEvent(new Event('aegis-ready'));",
+    );
+  }
+
+  void _onPageMessage(JavaScriptMessage message) {
+    try {
+      final data = jsonDecode(message.message);
+      if (data is Map && data['state'] is String) _pageState = data['state'];
+    } on FormatException {
+      return;
+    }
+    _web?.getTitle().then((title) {
+      if (mounted && title != null && title.isNotEmpty && title != _pageTitle) {
+        setState(() => _pageTitle = title);
+      }
+    });
   }
 
   Future<void> _createWebView() async {
@@ -148,8 +203,17 @@ class _ExamScreenState extends State<ExamScreen> {
         onProgress: (p) {
           if (mounted) setState(() => _progress = p);
         },
+        onPageFinished: (_) {
+          if (_config.signIn) _sendIdentity(controller).catchError((_) {});
+        },
       ),
     );
+    if (_config.signIn) {
+      await controller.addJavaScriptChannel(
+        'AegisBridge',
+        onMessageReceived: _onPageMessage,
+      );
+    }
     await controller.loadRequest(_config.url);
     if (mounted) setState(() => _web = controller);
   }
@@ -172,6 +236,37 @@ class _ExamScreenState extends State<ExamScreen> {
   }
 
   Future<void> _quit() async {
+    // Leaving also clears the webview's storage, where answers wait for a
+    // connection, so warn while an encrypted exam isn't finished and sent.
+    final warning = switch (_pageState) {
+      'pending' =>
+        'Masih ada jawaban yang belum terkirim ke server. Jika keluar sekarang, '
+            'jawaban itu hilang. Tunggu sampai HP tersambung internet.',
+      'running' =>
+        'Ujian belum diselesaikan. Jawaban yang sudah terkirim tetap dinilai, '
+            'tetapi mahasiswa tidak bisa melanjutkan di HP ini.',
+      _ => null,
+    };
+    if (warning != null) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Keluar dari ujian?'),
+          content: Text(warning),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Batal'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Tetap keluar'),
+            ),
+          ],
+        ),
+      );
+      if (go != true || !mounted) return;
+    }
     final ok = await showPasswordDialog(
       context,
       title: 'Akhiri ujian',
@@ -218,7 +313,10 @@ class _ExamScreenState extends State<ExamScreen> {
       child: Scaffold(
         appBar: AppBar(
           automaticallyImplyLeading: false,
-          title: Text(_config.name, overflow: TextOverflow.ellipsis),
+          title: Text(
+            _pageTitle ?? _config.name,
+            overflow: TextOverflow.ellipsis,
+          ),
           actions: [
             if (_violations.isNotEmpty)
               Padding(

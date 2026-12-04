@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:crypto/crypto.dart';
 
 import 'package:flutter/services.dart';
 
@@ -36,6 +39,14 @@ class LockdownService {
 
   Future<bool> isLocked() async =>
       await _channel.invokeMethod<bool>('isLocked') ?? false;
+
+  /// An ID for this phone that stays the same for Aegis (also after
+  /// reinstalling), so an exam can be taken by one student per phone. Only a
+  /// hash of Android's ID leaves the phone.
+  static Future<String> deviceId() async {
+    final id = await _channel.invokeMethod<String>('deviceId') ?? '';
+    return sha256.convert(utf8.encode('aegis-device:$id')).toString().substring(0, 32);
+  }
 
   void dispose() => _channel.setMethodCallHandler(null);
 }

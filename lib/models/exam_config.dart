@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 
+import 'qr_crypto.dart';
 import 'quit_password.dart';
 
 /// Thrown when a scanned QR code is not a valid Aegis exam configuration.
@@ -29,6 +30,12 @@ class ExamConfigException implements Exception {
 ///
 /// `allowedHosts` defaults to the host of `url`. `quitPassword` is required:
 /// the exam can only be ended with the proctor's password.
+///
+/// Exams from the exam web app come as `AEGIS2:` codes, encrypted (see [QrCrypto]) so
+/// students can't read where the questions come from:
+/// `{"v": 2, "u": "<exam page>", "p": [iterations, "<salt>", "<hash>"]}`, `p`
+/// being the quit password as above. For those the student signs in with
+/// Google first ([signIn]), and the exam page learns who they are.
 class ExamConfig {
   ExamConfig({
     required this.raw,
@@ -37,10 +44,18 @@ class ExamConfig {
     required this.allowedHosts,
     required this.quitPassword,
     required this.configKey,
+    this.signIn = false,
   });
 
   static const scheme = 'aegis:';
   static const supportedVersion = 1;
+
+  /// The private key for encrypted exam codes, given to the build with
+  /// `--dart-define-from-file=secrets.json` (see README).
+  static const qrPrivateKey = String.fromEnvironment('AEGIS_QR_PRIVATE_KEY');
+
+  /// Whether the student signs in with Google before the exam (an encrypted exam code).
+  final bool signIn;
 
   /// The QR content this config was parsed from; persisted so an exam
   /// session survives the app being killed.
@@ -54,8 +69,9 @@ class ExamConfig {
   /// exam server can reject browsers that were not given this exact config.
   final String configKey;
 
-  static ExamConfig parse(String raw) {
+  static ExamConfig parse(String raw, {String privateKey = qrPrivateKey}) {
     final text = raw.trim();
+    if (text.startsWith(QrCrypto.scheme)) return _parseEncrypted(text, privateKey);
     if (!text.toLowerCase().startsWith(scheme)) {
       throw ExamConfigException('QR ini bukan konfigurasi ujian Aegis.');
     }
@@ -124,6 +140,54 @@ class ExamConfig {
     );
   }
 
+  static ExamConfig _parseEncrypted(String text, String privateKey) {
+    if (privateKey.isEmpty) {
+      throw ExamConfigException(
+        'Aegis ini dibangun tanpa kunci QR, jadi tidak bisa membuka QR '
+        'ujian ini.',
+      );
+    }
+    final Map<String, dynamic> data;
+    try {
+      data = QrCrypto.decrypt(text, privateKey);
+    } on FormatException catch (e) {
+      throw ExamConfigException(e.message);
+    }
+    if (data['v'] != 2) {
+      throw ExamConfigException(
+        'Versi QR tidak didukung (${data['v']}). Perbarui aplikasi Aegis.',
+      );
+    }
+    final u = data['u'];
+    final url = u is String ? Uri.tryParse(u) : null;
+    if (url == null || url.scheme != 'https' || url.host.isEmpty) {
+      throw ExamConfigException('Alamat ujian di QR tidak valid.');
+    }
+    final p = data['p'];
+    final quitPassword = p is List && p.length == 3
+        ? QuitPassword.fromJson({
+            'alg': QuitPassword.algorithm,
+            'iter': p[0],
+            'salt': p[1],
+            'hash': p[2],
+          })
+        : null;
+    if (quitPassword == null) {
+      throw ExamConfigException(
+        'QR ujian tidak memiliki quit password yang valid. '
+        'Minta dosen membuat ulang QR.',
+      );
+    }
+    return ExamConfig(
+      raw: text,
+      name: 'Ujian',
+      url: url,
+      allowedHosts: [url.host.toLowerCase()],
+      quitPassword: quitPassword,
+      configKey: sha256.convert(utf8.encode(jsonEncode(data))).toString(),
+      signIn: true,
+    );
+  }
   /// Builds the QR content for a configuration. Used by the proctor tool.
   static String encode({
     required String name,

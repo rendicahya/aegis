@@ -62,8 +62,42 @@ Tambahkan host-host itu ke `allowedHosts`, lalu uji dulu sebelum ujian.
 **Memverifikasi di server (opsional):** cocokkan user agent dengan
 `AegisConfigKey/<ConfigKey>` yang dicetak oleh `make_qr.dart`.
 
-## Pengembangan
+## QR ujian terenkripsi (`AEGIS2:`)
 
+Selain QR `aegis:` di atas, Aegis menerima QR yang dimulai dengan `AEGIS2:`.
+Isinya **terenkripsi** (ECIES P-256 + AES-256-GCM, lalu base32): alamat halaman
+ujian dan quit password (PBKDF2), yang hanya bisa dibuka oleh Aegis, sehingga
+mahasiswa tidak bisa membaca dari mana soal diambil.
+
+1. Mahasiswa memindai QR, lalu **masuk dengan akun Google** (selalu memilih akun,
+   tidak memakai akun mahasiswa sebelumnya).
+2. Aegis membuka halaman ujian dalam mode terkunci dan memberi tahu halaman itu
+   siapa mahasiswanya dan ID HP ini (hash dari `ANDROID_ID`), lewat
+   `window.__aegis`.
+3. Setiap HP hanya bisa dipakai oleh satu mahasiswa per ujian.
+4. Pelanggaran juga dikirim ke halaman (`window.aegisViolation`).
+5. Halaman melaporkan statusnya lewat channel `AegisBridge`. Saat keluar, Aegis
+   memperingatkan bila masih ada jawaban yang belum terkirim ke server.
+
+**Kunci privat QR** ada di `secrets.json` (tidak di-commit; ada di `.gitignore`) dan
+dimasukkan saat build:
+
+```sh
+flutter run --dart-define-from-file=secrets.json
+flutter build apk --release --dart-define-from-file=secrets.json
+```
+
+Tanpa itu, Aegis tetap jalan tetapi menolak QR `AEGIS2:`. Bila `secrets.json`
+hilang, buat pasangan kunci baru dan ganti kunci publik di pembuat QR-nya. Kunci
+itu ikut terbawa di dalam APK, jadi orang yang sangat niat bisa membongkarnya.
+
+**Login Google.** Aplikasi Android `com.aegisexam.aegis` terdaftar di proyek
+Firebase server ujian dengan SHA-1 kunci debug di PC ini (build release saat ini juga
+ditandatangani dengan kunci debug). Bila APK ditandatangani dengan kunci lain,
+tambahkan SHA-1-nya:
+`npx firebase-tools apps:android:sha:create <app id> <sha1>`.
+
+## Pengembangan
 Prasyarat (sudah terpasang di PC ini): Flutter SDK (`%USERPROFILE%\dev\flutter`),
 JDK 17 dan Android SDK command-line tools (via scoop).
 
@@ -71,8 +105,8 @@ JDK 17 dan Android SDK command-line tools (via scoop).
 flutter pub get
 flutter test          # unit test parser konfigurasi
 flutter analyze
-flutter run           # dengan HP Android tersambung via USB (USB debugging aktif)
-flutter build apk --release
+flutter run --dart-define-from-file=secrets.json   # HP Android via USB
+flutter build apk --release --dart-define-from-file=secrets.json
 ```
 
 Di HP uji, aktifkan **Sematkan aplikasi / App pinning** (Pengaturan > Keamanan)
@@ -82,9 +116,11 @@ bila dialog sematkan tidak muncul.
 
 - `lib/models/exam_config.dart`: format QR, validasi, whitelist host
 - `lib/models/quit_password.dart`: hash PBKDF2 quit password
+- `lib/models/qr_crypto.dart`: dekripsi QR `AEGIS2:`
+- `lib/services/google_auth.dart`: login Google untuk QR `AEGIS2:`
 - `lib/services/session_store.dart`: penyimpanan sesi ujian aktif + log pelanggaran
 - `lib/services/lockdown_service.dart`: channel `aegis/lockdown` ke native
-- `lib/screens/`: beranda, pemindai QR, layar ujian
+- `lib/screens/`: beranda, pemindai QR, login, layar ujian
 - `android/app/src/main/kotlin/.../MainActivity.kt`: pinning, FLAG_SECURE, deteksi fokus
 - `tool/make_qr.dart`: pembuat isi QR untuk pengawas
 
@@ -98,7 +134,7 @@ bila dialog sematkan tidak muncul.
   Overview). Aegis mendeteksi hal ini sebagai pelanggaran, tetapi tidak bisa
   mencegahnya. Penguncian penuh butuh perangkat yang di-provision (MDM/device owner).
 - Whitelist hanya memeriksa navigasi halaman utama, bukan iframe atau sub-resource.
-- Belum ada pelaporan pelanggaran ke server; sejauh ini hanya ditampilkan di perangkat.
+- Pelanggaran dilaporkan ke server hanya untuk QR `AEGIS2:`; QR lain hanya menampilkannya di perangkat.
 - Tanpa *device owner*, siswa tetap bisa menghapus (uninstall) aplikasi atau
   menghapus datanya lewat Pengaturan, sehingga sesi tersimpan ikut hilang.
 - Blokir screenshot belum berlaku di iOS (iOS tidak menyediakan pemblokiran

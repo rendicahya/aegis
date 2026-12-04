@@ -1,0 +1,54 @@
+import 'package:aegis/models/exam_config.dart';
+import 'package:aegis/models/qr_crypto.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+// A key pair for the tests only. The real private key is in secrets.json,
+// which is never committed. The code below was made by the exam web app
+// (src/lib/qrcrypt.js) with this key pair's public key.
+const testPrivateKey = 'MfBXphHnIk1Rxhvex9VPPEYjt666lvOZDGvJ1I032L4';
+// Bytes 1 to 32: a valid key that didn't make the code.
+const otherPrivateKey = 'AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA';
+const examCode =
+    'AEGIS2:AM3FWOJBS2Q2UGY5L432LIIZ3LPQPUTD5VOZJ54OUXVPX3WFPBQ6GADSCG7G5SWAOLFGTVVHP2WM7AUH7GCQ4ZSWKHUQXUSVFJTOIOUNMEEVWPLSJ4H36YLKVRGEQC53NRSTPKFUOOGLWDC2QHJTPMVPRY7WHYV6KIPR7VIIPAL7AD3UO7L6UXZ456GS5B6OYZMNPHJOGXZLQTSLETFJMSCO5ZTMYEV7XSX5OBRGGIMQAQTUXLJ2S57WK2VL5RR4S4W4I5L3TFTXJIF6UVQAT3O5RLAM374SIYSVC62ZOQ2FZ4MQJS2TY2A';
+
+void main() {
+  test('decrypts a code made by the web app', () {
+    final data = QrCrypto.decrypt(examCode, testPrivateKey);
+    expect(data['v'], 2);
+    expect(data['u'], 'https://example.org/exam.html#abc123');
+    expect(data['p'], [
+      10000,
+      'AAAAAAAAAAAAAAAAAAAAAA',
+      'YN0u_PCn7g-G_oR1Qzj-FzOitr92SuFhCzgFEOAKIWY',
+    ]);
+  });
+
+  test('an encrypted exam needs sign-in and keeps the quit password', () async {
+    final config = ExamConfig.parse(examCode, privateKey: testPrivateKey);
+    expect(config.signIn, isTrue);
+    expect(config.raw, examCode);
+    expect(config.url.fragment, 'abc123');
+    expect(config.allowedHosts, ['example.org']);
+    expect(config.allows(Uri.parse('https://example.org/x')), isTrue);
+    expect(config.allows(Uri.parse('https://evil.example/x')), isFalse);
+    expect(await config.checkQuitPassword('rahasia123'), isTrue);
+    expect(await config.checkQuitPassword('salah12345'), isFalse);
+  });
+
+  test('a changed code or another key is refused', () {
+    final changed =
+        '${examCode.substring(0, 60)}${examCode[60] == 'A' ? 'B' : 'A'}${examCode.substring(61)}';
+    expect(
+      () => ExamConfig.parse(changed, privateKey: testPrivateKey),
+      throwsA(isA<ExamConfigException>()),
+    );
+    expect(
+      () => ExamConfig.parse(examCode, privateKey: otherPrivateKey),
+      throwsA(isA<ExamConfigException>()),
+    );
+    expect(
+      () => ExamConfig.parse(examCode, privateKey: ''),
+      throwsA(isA<ExamConfigException>()),
+    );
+  });
+}

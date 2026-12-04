@@ -3,6 +3,7 @@ package com.aegisexam.aegis
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Bundle
+import android.provider.Settings
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -16,6 +17,8 @@ import io.flutter.plugin.common.MethodChannel
  *    pinning). Screenshots are blocked app-wide in onCreate.
  *  - stopLockdown:  reverses all of the above.
  *  - isLocked:      whether the app is currently pinned.
+ *  - deviceId:      ANDROID_ID, which stays the same for this app on this phone
+ *    (also after reinstalling), so an exam can be limited to one student per phone.
  *
  * Native -> Dart: `focusChanged(bool)` whenever the window gains or loses focus
  * (notification shade, system dialogs, split screen, another app on top).
@@ -45,6 +48,9 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "isLocked" -> result.success(isPinned())
+                    "deviceId" -> result.success(
+                        Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
+                    )
                     else -> result.notImplemented()
                 }
             }

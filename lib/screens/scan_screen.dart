@@ -3,6 +3,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../models/exam_config.dart';
 import 'exam_screen.dart';
+import 'sign_in_screen.dart';
 
 class ScanScreen extends StatefulWidget {
   const ScanScreen({super.key});
@@ -33,7 +34,11 @@ class _ScanScreenState extends State<ScanScreen> {
         final config = ExamConfig.parse(raw);
         _handled = true;
         Navigator.of(context).pushReplacement(
-          MaterialPageRoute<void>(builder: (_) => ExamScreen(config: config)),
+          MaterialPageRoute<void>(
+            builder: (_) => config.signIn
+                ? SignInScreen(config: config)
+                : ExamScreen(config: config),
+          ),
         );
         return;
       } on ExamConfigException catch (e) {
