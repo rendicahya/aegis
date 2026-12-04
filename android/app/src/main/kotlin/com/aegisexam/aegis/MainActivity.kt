@@ -2,6 +2,7 @@ package com.aegisexam.aegis
 
 import android.app.ActivityManager
 import android.content.Context
+import android.os.Bundle
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -11,8 +12,8 @@ import io.flutter.plugin.common.MethodChannel
  * Hosts the Flutter UI and exposes the exam lockdown primitives over the
  * `aegis/lockdown` channel:
  *
- *  - startLockdown: blocks screenshots/screen recording (FLAG_SECURE), keeps the
- *    screen on, and pins the app (lock task / screen pinning).
+ *  - startLockdown: keeps the screen on and pins the app (lock task / screen
+ *    pinning). Screenshots are blocked app-wide in onCreate.
  *  - stopLockdown:  reverses all of the above.
  *  - isLocked:      whether the app is currently pinned.
  *
@@ -22,6 +23,13 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var lockdownActive = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Screenshots, screen recording, casting and the Recents thumbnail are
+        // blocked for the whole app, not only during an exam.
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        super.onCreate(savedInstanceState)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -45,10 +53,7 @@ class MainActivity : FlutterActivity() {
 
     private fun startLockdown() {
         lockdownActive = true
-        window.addFlags(
-            WindowManager.LayoutParams.FLAG_SECURE or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-        )
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (!isPinned()) {
             // Without device-owner provisioning Android asks the user to confirm
             // pinning; Dart polls isLocked() to know whether they accepted.
@@ -68,10 +73,8 @@ class MainActivity : FlutterActivity() {
             } catch (_: Exception) {
             }
         }
-        window.clearFlags(
-            WindowManager.LayoutParams.FLAG_SECURE or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-        )
+        // FLAG_SECURE stays: it is set for the app's whole lifetime in onCreate.
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     private fun isPinned(): Boolean {

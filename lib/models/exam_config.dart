@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 
+import 'quit_password.dart';
+
 /// Thrown when a scanned QR code is not a valid Aegis exam configuration.
 class ExamConfigException implements Exception {
   ExamConfigException(this.message);
@@ -20,34 +22,37 @@ class ExamConfigException implements Exception {
 ///   "name": "UTS Kalkulus",
 ///   "url": "https://lms.example.ac.id/mod/quiz/view.php?id=42",
 ///   "allowedHosts": ["lms.example.ac.id", "*.gstatic.com"],
-///   "quitPasswordHash": "<sha256 hex of the proctor password>"
+///   "quitPassword": {"alg": "pbkdf2-sha256", "iter": 100000,
+///                    "salt": "<base64url>", "hash": "<base64url>"}
 /// }
 /// ```
 ///
-/// `allowedHosts` defaults to the host of `url`. `quitPasswordHash` is optional;
-/// without it students can leave the exam without a password.
+/// `allowedHosts` defaults to the host of `url`. `quitPassword` is required:
+/// the exam can only be ended with the proctor's password.
 class ExamConfig {
   ExamConfig({
+    required this.raw,
     required this.name,
     required this.url,
     required this.allowedHosts,
-    required this.quitPasswordHash,
+    required this.quitPassword,
     required this.configKey,
   });
 
   static const scheme = 'aegis:';
   static const supportedVersion = 1;
 
+  /// The QR content this config was parsed from; persisted so an exam
+  /// session survives the app being killed.
+  final String raw;
   final String name;
   final Uri url;
   final List<String> allowedHosts;
-  final String? quitPasswordHash;
+  final QuitPassword quitPassword;
 
   /// SHA-256 of the decoded configuration JSON. Sent in the user agent so an
   /// exam server can reject browsers that were not given this exact config.
   final String configKey;
-
-  bool get hasQuitPassword => quitPasswordHash != null;
 
   static ExamConfig parse(String raw) {
     final text = raw.trim();
@@ -85,7 +90,8 @@ class ExamConfig {
       );
     }
 
-    final url = Uri.tryParse(decoded['url'] as String? ?? '');
+    final urlField = decoded['url'];
+    final url = urlField is String ? Uri.tryParse(urlField) : null;
     if (url == null || url.scheme != 'https' || url.host.isEmpty) {
       throw ExamConfigException('URL ujian harus diawali https://.');
     }
@@ -99,20 +105,21 @@ class ExamConfig {
             'allowedHosts harus berupa daftar nama host.',
           );
 
-    final hash = decoded['quitPasswordHash'];
-    if (hash != null &&
-        (hash is! String || !RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(hash))) {
+    final quitPassword = QuitPassword.fromJson(decoded['quitPassword']);
+    if (quitPassword == null) {
       throw ExamConfigException(
-        'quitPasswordHash harus berupa SHA-256 heksadesimal.',
+        'QR ujian tidak memiliki quit password yang valid. '
+        'Minta dosen membuat ulang QR.',
       );
     }
 
     final name = decoded['name'];
     return ExamConfig(
+      raw: text,
       name: name is String && name.trim().isNotEmpty ? name.trim() : url.host,
       url: url,
       allowedHosts: allowedHosts,
-      quitPasswordHash: (hash as String?)?.toLowerCase(),
+      quitPassword: quitPassword,
       configKey: sha256.convert(utf8.encode(json)).toString(),
     );
   }
@@ -121,25 +128,30 @@ class ExamConfig {
   static String encode({
     required String name,
     required String url,
+    required String quitPassword,
     List<String>? allowedHosts,
-    String? quitPassword,
+    int iterations = QuitPassword.defaultIterations,
   }) {
+    if (quitPassword.length < QuitPassword.minLength) {
+      throw ExamConfigException(
+        'Quit password minimal ${QuitPassword.minLength} karakter.',
+      );
+    }
     final json = jsonEncode({
       'v': supportedVersion,
       'name': name,
       'url': url,
       'allowedHosts': ?allowedHosts,
-      if (quitPassword != null && quitPassword.isNotEmpty)
-        'quitPasswordHash': hashPassword(quitPassword),
+      'quitPassword': QuitPassword.create(
+        quitPassword,
+        iterations: iterations,
+      ).toJson(),
     });
     return scheme + base64Url.encode(utf8.encode(json)).replaceAll('=', '');
   }
 
-  static String hashPassword(String password) =>
-      sha256.convert(utf8.encode(password)).toString();
-
-  bool checkQuitPassword(String password) =>
-      !hasQuitPassword || hashPassword(password) == quitPasswordHash;
+  Future<bool> checkQuitPassword(String password) =>
+      quitPassword.verify(password);
 
   /// Whether the webview may navigate to [uri]. Hosts match exactly, or by
   /// suffix when written as `*.example.com` (which also matches example.com).

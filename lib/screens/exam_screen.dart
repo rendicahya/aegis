@@ -5,20 +5,26 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../models/exam_config.dart';
 import '../services/lockdown_service.dart';
+import '../services/session_store.dart';
 import '../widgets/password_dialog.dart';
+import 'home_screen.dart';
 
 enum _Phase { waitingForPin, running, violation }
 
-class Violation {
-  Violation(this.reason) : time = DateTime.now();
-  final String reason;
-  final DateTime time;
-}
-
 class ExamScreen extends StatefulWidget {
-  const ExamScreen({super.key, required this.config});
+  const ExamScreen({super.key, required this.config})
+    : restoredViolations = const [],
+      restored = false;
+
+  /// Re-enters an exam that was still running when the app was killed.
+  ExamScreen.restore({super.key, required ExamSession session})
+    : config = session.config,
+      restoredViolations = session.violations,
+      restored = true;
 
   final ExamConfig config;
+  final List<Violation> restoredViolations;
+  final bool restored;
 
   @override
   State<ExamScreen> createState() => _ExamScreenState();
@@ -35,12 +41,22 @@ class _ExamScreenState extends State<ExamScreen> {
   int _progress = 0;
   bool _quitting = false;
   bool _webStarted = false;
+  final _store = SessionStore();
+
+  /// Raised as soon as the restored exam is locked again.
+  String? _pendingViolation;
 
   ExamConfig get _config => widget.config;
 
   @override
   void initState() {
     super.initState();
+    _violations.addAll(widget.restoredViolations);
+    if (widget.restored) {
+      _pendingViolation = 'Aplikasi ditutup paksa saat ujian berlangsung.';
+    }
+    // Until the quit password is entered, relaunching the app resumes this exam.
+    _store.save(_config, _violations);
     _lockdown = LockdownService(
       onFocusChanged: (hasFocus) {
         if (!hasFocus) {
@@ -53,7 +69,8 @@ class _ExamScreenState extends State<ExamScreen> {
     _lifecycle = AppLifecycleListener(
       onHide: () => _flag('Aplikasi ditinggalkan.'),
     );
-    _engage();
+    // _phase already starts as waitingForPin; setState is not allowed here.
+    _lockdown.start();
     _pinWatch = Timer.periodic(const Duration(seconds: 1), (_) => _checkPin());
   }
 
@@ -76,6 +93,11 @@ class _ExamScreenState extends State<ExamScreen> {
     if (!mounted) return;
     if (_phase == _Phase.waitingForPin && locked) {
       setState(() => _phase = _Phase.running);
+      final pending = _pendingViolation;
+      if (pending != null) {
+        _pendingViolation = null;
+        _flag(pending);
+      }
       if (!_webStarted) {
         _webStarted = true;
         await _createWebView();
@@ -91,11 +113,13 @@ class _ExamScreenState extends State<ExamScreen> {
       _violations.add(Violation(reason));
       _phase = _Phase.violation;
     });
+    _store.save(_config, _violations);
   }
 
   Future<void> _createWebView() async {
     // Start from a clean session so a previous student's login cannot leak in.
-    await WebViewCookieManager().clearCookies();
+    // A restored exam keeps its cookies so the student stays logged in.
+    if (!widget.restored) await WebViewCookieManager().clearCookies();
 
     final controller = WebViewController();
     await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
@@ -131,16 +155,15 @@ class _ExamScreenState extends State<ExamScreen> {
   }
 
   Future<void> _resume() async {
-    if (_config.hasQuitPassword) {
-      final ok = await showPasswordDialog(
-        context,
-        title: 'Lanjutkan ujian',
-        message: 'Pengawas harus memasukkan password untuk melanjutkan.',
-        check: _config.checkQuitPassword,
-        confirmLabel: 'Lanjutkan',
-      );
-      if (ok != true) return;
-    }
+    final ok = await showPasswordDialog(
+      context,
+      title: 'Lanjutkan ujian',
+      message:
+          'Dosen/pengawas harus memasukkan quit password untuk melanjutkan.',
+      check: _config.checkQuitPassword,
+      confirmLabel: 'Lanjutkan',
+    );
+    if (ok != true || !mounted) return;
     if (await _lockdown.isLocked()) {
       setState(() => _phase = _Phase.running);
     } else {
@@ -149,33 +172,15 @@ class _ExamScreenState extends State<ExamScreen> {
   }
 
   Future<void> _quit() async {
-    final ok = _config.hasQuitPassword
-        ? await showPasswordDialog(
-            context,
-            title: 'Akhiri ujian',
-            message: 'Masukkan password pengawas untuk keluar dari mode ujian.',
-            check: _config.checkQuitPassword,
-            confirmLabel: 'Keluar',
-          )
-        : await showDialog<bool>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: const Text('Akhiri ujian?'),
-              content: const Text(
-                'Pastikan jawaban sudah dikirim sebelum keluar.',
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(false),
-                  child: const Text('Batal'),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.of(context).pop(true),
-                  child: const Text('Keluar'),
-                ),
-              ],
-            ),
-          );
+    final ok = await showPasswordDialog(
+      context,
+      title: 'Akhiri ujian',
+      message:
+          'Pastikan jawaban sudah dikirim. Sesi hanya bisa diakhiri dengan '
+          'quit password dari dosen.',
+      check: _config.checkQuitPassword,
+      confirmLabel: 'Akhiri',
+    );
     if (ok != true || !mounted) return;
 
     _quitting = true;
@@ -186,8 +191,14 @@ class _ExamScreenState extends State<ExamScreen> {
       await web.clearLocalStorage();
     }
     await WebViewCookieManager().clearCookies();
+    await _store.clear();
     await _lockdown.stop();
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) {
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
+        (_) => false,
+      );
+    }
   }
 
   Future<void> _onBack() async {
@@ -249,7 +260,7 @@ class _ExamScreenState extends State<ExamScreen> {
               _ViolationOverlay(
                 violation: _violations.last,
                 count: _violations.length,
-                needsPassword: _config.hasQuitPassword,
+
                 onResume: _resume,
               ),
           ],
@@ -306,13 +317,13 @@ class _ViolationOverlay extends StatelessWidget {
   const _ViolationOverlay({
     required this.violation,
     required this.count,
-    required this.needsPassword,
+
     required this.onResume,
   });
 
   final Violation violation;
   final int count;
-  final bool needsPassword;
+
   final VoidCallback onResume;
 
   @override
@@ -346,12 +357,10 @@ class _ViolationOverlay extends StatelessWidget {
                 style: const TextStyle(color: Colors.white, fontSize: 16),
               ),
               const SizedBox(height: 8),
-              Text(
-                needsPassword
-                    ? 'Panggil pengawas untuk melanjutkan ujian.'
-                    : 'Kejadian ini dicatat. Laporkan kepada pengawas.',
+              const Text(
+                'Panggil dosen/pengawas untuk melanjutkan ujian.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white70),
+                style: TextStyle(color: Colors.white70),
               ),
               const SizedBox(height: 24),
               FilledButton(

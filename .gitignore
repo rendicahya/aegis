@@ -129,3 +129,6 @@ app.*.symbols
 # Apps commit their lockfile (overrides *.lock above)
 !pubspec.lock
 
+
+# QR private key (see README); never commit
+secrets.json

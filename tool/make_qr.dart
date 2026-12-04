@@ -2,15 +2,16 @@
 //
 //   dart run tool/make_qr.dart --name "UTS Kalkulus" \
 //     --url https://lms.example.ac.id/mod/quiz/view.php?id=42 \
-//     --hosts lms.example.ac.id,*.gstatic.com --password rahasia
+//     --hosts lms.example.ac.id,*.gstatic.com --password "kuda-lari-2026"
 //
 // Paste the printed `aegis:...` text into any QR code generator and show the
-// resulting QR to students.
+// resulting QR to students. Give the quit password only to proctors.
 import 'dart:io';
 
 import 'package:aegis/models/exam_config.dart';
+import 'package:aegis/models/quit_password.dart';
 
-void main(List<String> args) {
+Future<void> main(List<String> args) async {
   final options = <String, String>{};
   for (var i = 0; i < args.length; i++) {
     final arg = args[i];
@@ -21,25 +22,42 @@ void main(List<String> args) {
   }
 
   final url = options['url'] ?? _usage('--url wajib diisi.');
-  final payload = ExamConfig.encode(
-    name: options['name'] ?? Uri.parse(url).host,
-    url: url,
-    allowedHosts: options['hosts']?.split(',').map((h) => h.trim()).toList(),
-    quitPassword: options['password'],
-  );
+  final password = options['password'] ?? _usage('--password wajib diisi.');
 
-  // Round-trip through the app's parser so a bad config fails here, not in class.
+  final String payload;
+  final ExamConfig config;
   try {
-    final config = ExamConfig.parse(payload);
-    stderr.writeln('Ujian   : ${config.name}');
-    stderr.writeln('URL     : ${config.url}');
-    stderr.writeln('Host    : ${config.allowedHosts.join(', ')}');
-    stderr.writeln('Password: ${config.hasQuitPassword ? 'ya' : 'tidak'}');
-    stderr.writeln('ConfigKey: ${config.configKey}');
-    stderr.writeln();
+    payload = ExamConfig.encode(
+      name: options['name'] ?? Uri.parse(url).host,
+      url: url,
+      allowedHosts: options['hosts']?.split(',').map((h) => h.trim()).toList(),
+      quitPassword: password,
+    );
+    // Round-trip through the app's parser so a bad config fails here, not in
+    // the exam room.
+    config = ExamConfig.parse(payload);
+    if (!await config.checkQuitPassword(password)) {
+      _usage('Verifikasi quit password gagal.');
+    }
   } on ExamConfigException catch (e) {
     _usage(e.message);
   }
+
+  stderr.writeln('Ujian    : ${config.name}');
+  stderr.writeln('URL      : ${config.url}');
+  stderr.writeln('Host     : ${config.allowedHosts.join(', ')}');
+  stderr.writeln(
+    'Password : ${password.length} karakter, PBKDF2 '
+    '${config.quitPassword.iterations} iterasi',
+  );
+  stderr.writeln('ConfigKey: ${config.configKey}');
+  if (password.length < 12) {
+    stderr.writeln(
+      'Saran    : password ${QuitPassword.minLength}-11 karakter bisa ditebak '
+      'dari QR dengan komputer kuat; pakai 12+ karakter.',
+    );
+  }
+  stderr.writeln();
   stdout.writeln(payload);
 }
 
@@ -47,7 +65,8 @@ Never _usage(String error) {
   stderr.writeln(error);
   stderr.writeln(
     'Pemakaian: dart run tool/make_qr.dart --url <https://...> '
-    '[--name <nama>] [--hosts <host1,*.host2>] [--password <password>]',
+    '--password <minimal ${QuitPassword.minLength} karakter> '
+    '[--name <nama>] [--hosts <host1,*.host2>]',
   );
   exit(64);
 }

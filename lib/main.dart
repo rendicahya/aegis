@@ -1,20 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'screens/exam_screen.dart';
 import 'screens/home_screen.dart';
+import 'services/session_store.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // An exam that was never ended with the quit password resumes on launch.
+  final session = await SessionStore().load();
   SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
     DeviceOrientation.landscapeLeft,
     DeviceOrientation.landscapeRight,
   ]);
-  runApp(const AegisApp());
+  runApp(AegisApp(session: session));
 }
 
 class AegisApp extends StatelessWidget {
-  const AegisApp({super.key});
+  const AegisApp({super.key, this.session});
+
+  final ExamSession? session;
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +39,9 @@ class AegisApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: const HomeScreen(),
+      home: session == null
+          ? const HomeScreen()
+          : ExamScreen.restore(session: session!),
     );
   }
 }
