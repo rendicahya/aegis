@@ -36,6 +36,13 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+
+    // Lint crashes on the webview_flutter_android plugin's generated code
+    // (NoSuchMethodError in its JavaDoc parser, a bug in lint), which fails
+    // release builds. Run `gradlew lint` by hand instead.
+    lint {
+        checkReleaseBuilds = false
+    }
 }
 
 kotlin {
