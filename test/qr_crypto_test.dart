@@ -63,6 +63,44 @@ void main() {
     }
   });
 
+  group('email domains (d)', () {
+    final payload = QrCrypto.decrypt(examCode, testPrivateKey);
+    ExamConfig withDomains(Object? d) =>
+        ExamConfig.fromEncryptedPayload(examCode, {...payload, 'd': d});
+
+    test('without d, any account may take the exam', () {
+      final config = ExamConfig.parse(examCode, privateKey: testPrivateKey);
+      expect(config.emailDomains, isEmpty);
+      expect(config.allowsEmail('someone@gmail.com'), isTrue);
+    });
+
+    test('one domain', () {
+      final config = withDomains('Student.Example.ac.id');
+      expect(config.emailDomains, ['student.example.ac.id']);
+      expect(config.allowsEmail('Budi@student.example.ac.id'), isTrue);
+      expect(config.allowsEmail('budi@example.ac.id'), isFalse);
+      expect(config.allowsEmail('budi@gmail.com'), isFalse);
+      expect(config.allowsEmail('budi@evilstudent.example.ac.id'), isFalse);
+      expect(
+        config.allowsEmail('budi@student.example.ac.id.evil.com'),
+        isFalse,
+      );
+    });
+
+    test('a list of domains', () {
+      final config = withDomains(['a.example', 'b.example']);
+      expect(config.allowsEmail('x@a.example'), isTrue);
+      expect(config.allowsEmail('x@b.example'), isTrue);
+      expect(config.allowsEmail('x@c.example'), isFalse);
+    });
+
+    for (final d in [42, '', 'localhost', '@a.example', 'a b.example', []]) {
+      test('rejects ${d is String ? '"$d"' : d}', () {
+        expect(() => withDomains(d), throwsA(isA<ExamConfigException>()));
+      });
+    }
+  });
+
   test('a changed code or another key is refused', () {
     final changed =
         '${examCode.substring(0, 60)}${examCode[60] == 'A' ? 'B' : 'A'}${examCode.substring(61)}';

@@ -28,6 +28,16 @@ class _SignInScreenState extends State<SignInScreen> {
     try {
       final identity = await GoogleAuth.signIn();
       if (!mounted) return;
+      final domains = widget.config.emailDomains;
+      if (!widget.config.allowsEmail(identity.email)) {
+        setState(() {
+          _busy = false;
+          _error =
+              '${identity.email} tidak bisa dipakai untuk ujian ini. Masuk '
+              'dengan akun ${domains.map((d) => '@$d').join(' atau ')}.';
+        });
+        return;
+      }
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
           builder: (_) => ExamScreen(config: widget.config, identity: identity),

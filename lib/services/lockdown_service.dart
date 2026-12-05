@@ -6,8 +6,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 
 /// Dart side of the `aegis/lockdown` platform channel (see MainActivity.kt).
-/// A keyboard or accessibility service that may not be enabled during an
-/// exam, because it didn't come with the phone.
+/// A keyboard that didn't come with the phone, or an accessibility service:
+/// neither may be enabled during an exam.
 class EnvironmentProblem {
   const EnvironmentProblem({required this.isKeyboard, required this.label});
 
@@ -53,9 +53,9 @@ class LockdownService {
     if (list is List) ...list.map(EnvironmentProblem._fromMap),
   ];
 
-  /// Enabled keyboards and accessibility services that didn't come with the
-  /// phone. They could search, translate, or read the exam off the screen, so
-  /// they have to be turned off before an exam starts.
+  /// Enabled keyboards that didn't come with the phone, and enabled
+  /// accessibility services. They could search, translate, or read the exam
+  /// off the screen, so they have to be turned off before an exam starts.
   Future<List<EnvironmentProblem>> environmentProblems() async => _problems(
     await _channel.invokeMethod<List<Object?>>('environmentProblems'),
   );

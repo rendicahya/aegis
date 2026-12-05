@@ -29,8 +29,8 @@ import io.flutter.plugin.common.MethodChannel
  *  - isLocked:      whether the app is currently pinned.
  *  - deviceId:      ANDROID_ID, which stays the same for this app on this phone
  *    (also after reinstalling), so an exam can be limited to one student per phone.
- *  - environmentProblems: keyboards and accessibility services that are enabled
- *    but didn't come with the phone (see [environmentProblems]).
+ *  - environmentProblems: enabled keyboards that didn't come with the phone,
+ *    and enabled accessibility services (see [environmentProblems]).
  *  - openSettings:  the keyboard ("keyboard") or accessibility settings.
  *
  * Native -> Dart: `focusChanged(bool)` whenever the window gains or loses focus
@@ -72,7 +72,8 @@ class MainActivity : FlutterActivity() {
         }
         super.onCreate(savedInstanceState)
         // Only accessibility tools (screen readers and the like) may read
-        // what is on screen, so other apps can't read the exam out of it.
+        // what is on screen. Exams allow no accessibility service at all
+        // (environmentProblems); this also covers the moment one is turned on.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             window.decorView.setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_YES)
         }
@@ -121,14 +122,14 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
-     * Keyboards and accessibility services that are enabled but were not
-     * installed with the phone, as `{kind, label}` maps (kind `keyboard` or
-     * `accessibility`). A keyboard can have its own internet search,
-     * translation or AI assistant, and an accessibility service can read the
-     * screen and act on it. Preinstalled ones (including their updates) are
-     * allowed: a phone needs a keyboard, and blind students need their screen
-     * reader. Apps can claim to be an accessibility tool, so that claim is
-     * not trusted.
+     * What may not be enabled during an exam, as `{kind, label}` maps (kind
+     * `keyboard` or `accessibility`): keyboards that were not installed with
+     * the phone, and every accessibility service. A keyboard can have its own
+     * internet search, translation or AI assistant; preinstalled ones
+     * (including their updates) are allowed, as a phone needs a keyboard. An
+     * accessibility service can read the screen and act on it, and apps can
+     * claim to be an accessibility tool, so none is allowed, not even a
+     * preinstalled screen reader.
      */
     private fun environmentProblems(): List<Map<String, String>> {
         val problems = mutableListOf<Map<String, String>>()
@@ -144,13 +145,10 @@ class MainActivity : FlutterActivity() {
         val am = getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
         val services = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
         for (service in services) {
-            val info = service.resolveInfo ?: continue
-            if (!isPreinstalled(info.serviceInfo.applicationInfo)) {
-                problems += mapOf(
-                    "kind" to "accessibility",
-                    "label" to info.loadLabel(packageManager).toString(),
-                )
-            }
+            problems += mapOf(
+                "kind" to "accessibility",
+                "label" to (service.resolveInfo?.loadLabel(packageManager)?.toString() ?: service.id),
+            )
         }
         return problems
     }

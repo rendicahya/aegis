@@ -539,8 +539,9 @@ class _UnsafePrompt extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               const Text(
-                'Selama ujian hanya keyboard dan layanan aksesibilitas bawaan HP '
-                'yang boleh aktif. Yang berikut ini bukan bawaan HP:',
+                'Selama ujian hanya keyboard bawaan HP yang boleh aktif, dan '
+                'semua layanan aksesibilitas harus dimatikan. Matikan yang '
+                'berikut ini:',
                 textAlign: TextAlign.center,
               ),
               if (keyboards.isNotEmpty) ...[

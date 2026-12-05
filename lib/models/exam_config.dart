@@ -37,8 +37,9 @@ class ExamConfigException implements Exception {
 /// Exams from the exam web app come as `AEGIS2:` codes, encrypted (see [QrCrypto]) so
 /// students can't read where the questions come from:
 /// `{"v": 2, "u": "<exam page>", "p": [iterations, "<salt>", "<hash>"], ...}`
-/// with optional `"m": 3` and `"k": "<exam key>"`; `p` is the quit password,
-/// `m` the `maxViolations` as above and `k` the [examKey].
+/// with optional `"m": 3`, `"k": "<exam key>"` and `"d": "<email domain>"`;
+/// `p` is the quit password, `m` the `maxViolations` as above, `k` the
+/// [examKey] and `d` the [emailDomains].
 /// For those the student signs in with Google first ([signIn]), and the exam
 /// page learns who they are.
 class ExamConfig {
@@ -52,6 +53,7 @@ class ExamConfig {
     this.signIn = false,
     this.maxViolations = defaultMaxViolations,
     this.examKey,
+    this.emailDomains = const [],
   });
 
   /// The exam's own secret from an encrypted code (`k`), handed to the exam
@@ -61,6 +63,34 @@ class ExamConfig {
   final String? examKey;
 
   static final _examKeyPattern = RegExp(r'^[A-Za-z0-9_-]{16,128}$');
+
+  /// The email domains whose accounts may take an encrypted exam (`d`, one
+  /// domain or a list), lower case; empty for any account. The exam's server
+  /// enforces this too; Aegis checks at sign-in so a student who picked the
+  /// wrong account can pick again before the phone is locked.
+  final List<String> emailDomains;
+
+  static final _domainPattern = RegExp(r'^[a-z0-9-]+(\.[a-z0-9-]+)+$');
+
+  static List<String> _parseEmailDomains(Object? value) {
+    if (value == null) return const [];
+    final list = value is String ? [value] : value;
+    if (list is List &&
+        list.isNotEmpty &&
+        list.every(
+          (d) => d is String && _domainPattern.hasMatch(d.toLowerCase()),
+        )) {
+      return [for (final d in list) (d as String).toLowerCase()];
+    }
+    throw ExamConfigException('Domain email di QR tidak valid.');
+  }
+
+  /// Whether a student signed in as [email] may take this exam.
+  bool allowsEmail(String email) {
+    if (emailDomains.isEmpty) return true;
+    final lower = email.trim().toLowerCase();
+    return emailDomains.any((d) => lower.endsWith('@$d'));
+  }
 
   static const scheme = 'aegis:';
   static const supportedVersion = 1;
@@ -233,6 +263,7 @@ class ExamConfig {
       raw: text,
       name: 'Ujian',
       examKey: k as String?,
+      emailDomains: _parseEmailDomains(data['d']),
       url: url,
       allowedHosts: [url.host.toLowerCase()],
       quitPassword: quitPassword,

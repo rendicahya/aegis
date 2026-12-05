@@ -31,14 +31,16 @@ mode terkunci.
 - **Sesi bersih**: cookie, cache, local storage, dan clipboard dibersihkan saat
   mulai dan selesai ujian.
 
-- **Hanya keyboard dan layanan aksesibilitas bawaan HP.** Keyboard pihak
+- **Hanya keyboard bawaan HP, tanpa layanan aksesibilitas.** Keyboard pihak
   ketiga bisa punya pencarian internet, terjemahan, atau asisten AI sendiri,
   dan layanan aksesibilitas bisa membaca isi layar. Sebelum layar disematkan,
-  Aegis memeriksa semua keyboard dan layanan aksesibilitas yang aktif. Kalau
-  ada yang bukan bawaan HP (aplikasi sistem), ujian belum bisa dimulai, dan
+  Aegis memeriksa keyboard dan layanan aksesibilitas yang aktif. Kalau ada
+  keyboard yang bukan bawaan HP (aplikasi sistem), atau layanan aksesibilitas
+  apa pun (termasuk pembaca layar bawaan), ujian belum bisa dimulai, dan
   mahasiswa diarahkan ke pengaturan untuk mematikannya. Kalau ada yang
   diaktifkan saat ujian, misalnya lewat USB dari komputer, kejadian itu
-  dicatat sebagai pelanggaran.
+  dicatat sebagai pelanggaran. Akibatnya mahasiswa yang memerlukan pembaca
+  layar tidak bisa ujian lewat Aegis.
 - **Isi layar hanya untuk alat aksesibilitas** (Android 14+): aplikasi lain
   tidak bisa membaca isi ujian lewat layanan aksesibilitas.
 - **Jendela melayang aplikasi lain disembunyikan** (Android 12+), misalnya
@@ -102,13 +104,17 @@ mahasiswa tidak bisa membaca dari mana soal diambil.
    belum terkirim masih bisa dikirim. Batasnya diambil dari field opsional `m`
    di QR (default 3, 0 = tanpa batas), dan halaman bisa membacanya di
    `window.__aegis.maxViolations`.
+5. **Domain email.** QR bisa membatasi akun yang boleh ikut ujian (field
+   opsional `d`: satu domain, misalnya `"kampus.ac.id"`, atau daftar domain).
+   Aegis menolak akun lain di layar login, sebelum HP dikunci, sehingga
+   mahasiswa bisa memilih akun lagi. Server ujian juga harus menolaknya.
 6. **Kunci ujian.** QR bisa membawa kunci rahasia per ujian (field opsional `k`,
    16–128 karakter base64url). Aegis meneruskannya ke halaman sebagai
    `window.__aegis.examKey`. Server ujian hanya mengizinkan mahasiswa memulai
    ujian dengan kunci itu, jadi alamat ujian yang bocor saja tidak bisa
    dipakai di browser biasa. Kunci itu hanya bisa dibaca dengan kunci privat QR
    di dalam Aegis.
-5. Halaman melaporkan statusnya lewat channel `AegisBridge`. Saat keluar, Aegis
+7. Halaman melaporkan statusnya lewat channel `AegisBridge`. Saat keluar, Aegis
    memperingatkan bila masih ada jawaban yang belum terkirim ke server.
 
 **Kunci privat QR** ada di `secrets.json` (tidak di-commit; ada di `.gitignore`) dan
