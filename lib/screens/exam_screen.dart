@@ -11,9 +11,11 @@ import '../services/session_store.dart';
 import '../widgets/password_dialog.dart';
 import 'home_screen.dart';
 
+/// `unsafe`: a keyboard or accessibility service that isn't allowed is
+/// enabled; the phone isn't pinned yet, so the student can turn it off.
 /// `stopped`: the violation limit was reached. The exam can't be resumed,
 /// only ended with the quit password.
-enum _Phase { waitingForPin, running, violation, stopped }
+enum _Phase { unsafe, waitingForPin, running, violation, stopped }
 
 class ExamScreen extends StatefulWidget {
   const ExamScreen({super.key, required this.config, this.identity})
@@ -65,6 +67,9 @@ class _ExamScreenState extends State<ExamScreen> {
   /// Calls for the exam page made before its webview existed.
   final List<String> _pageCalls = [];
 
+  /// What has to be turned off before the exam ([_Phase.unsafe]).
+  List<EnvironmentProblem> _problems = const [];
+
   ExamConfig get _config => widget.config;
 
   @override
@@ -91,13 +96,47 @@ class _ExamScreenState extends State<ExamScreen> {
           );
         }
       },
+      onEnvironmentChanged: (problems) {
+        if (problems.isNotEmpty) {
+          _flag('Diaktifkan saat ujian: ${problems.join(', ')}.');
+        }
+      },
     );
     _lifecycle = AppLifecycleListener(
       onHide: () => _flag('Aplikasi ditinggalkan.'),
+      // Back from the settings: check again.
+      onResume: () {
+        if (_phase == _Phase.unsafe) _prepare();
+      },
     );
-    // _phase already starts as waitingForPin; setState is not allowed here.
+    if (_phase == _Phase.stopped) {
+      // Nothing more to answer; the page only needs to send what it has.
+      _startLockdown();
+    } else {
+      _prepare();
+    }
+  }
+
+  /// Checks the keyboards and accessibility services before pinning, while
+  /// the student can still go to the settings to turn them off.
+  Future<void> _prepare() async {
+    final problems = await _lockdown.environmentProblems();
+    if (!mounted || _phase != _Phase.unsafe && _phase != _Phase.waitingForPin) {
+      return;
+    }
+    setState(() {
+      _problems = problems;
+      _phase = problems.isEmpty ? _Phase.waitingForPin : _Phase.unsafe;
+    });
+    if (problems.isEmpty) _startLockdown();
+  }
+
+  void _startLockdown() {
     _lockdown.start();
-    _pinWatch = Timer.periodic(const Duration(seconds: 1), (_) => _checkPin());
+    _pinWatch ??= Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _checkPin(),
+    );
   }
 
   @override
@@ -110,7 +149,7 @@ class _ExamScreenState extends State<ExamScreen> {
 
   Future<void> _engage() async {
     setState(() => _phase = _Phase.waitingForPin);
-    await _lockdown.start();
+    await _prepare();
   }
 
   Future<void> _checkPin() async {
@@ -390,6 +429,13 @@ class _ExamScreenState extends State<ExamScreen> {
             // The webview stays mounted under the overlays so exam progress
             // survives a violation.
             if (_web != null) WebViewWidget(controller: _web!),
+            if (_phase == _Phase.unsafe)
+              _UnsafePrompt(
+                problems: _problems,
+                onOpenSettings: (keyboard) =>
+                    _lockdown.openSettings(keyboard: keyboard),
+                onRetry: _prepare,
+              ),
             if (_phase == _Phase.waitingForPin) _PinPrompt(onRetry: _engage),
             if (_phase == _Phase.violation)
               _ViolationOverlay(
@@ -448,6 +494,83 @@ class _PinPrompt extends StatelessWidget {
               ),
               const SizedBox(height: 24),
               FilledButton(onPressed: onRetry, child: const Text('Coba lagi')),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _UnsafePrompt extends StatelessWidget {
+  const _UnsafePrompt({
+    required this.problems,
+    required this.onOpenSettings,
+    required this.onRetry,
+  });
+
+  final List<EnvironmentProblem> problems;
+  final void Function(bool keyboard) onOpenSettings;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final keyboards = problems.where((p) => p.isKeyboard).toList();
+    final services = problems.where((p) => !p.isKeyboard).toList();
+    return ColoredBox(
+      color: theme.colorScheme.surface,
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.keyboard_alt_outlined,
+                size: 64,
+                color: theme.colorScheme.error,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Matikan dulu sebelum ujian',
+                style: theme.textTheme.titleLarge,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Selama ujian hanya keyboard dan layanan aksesibilitas bawaan HP '
+                'yang boleh aktif. Yang berikut ini bukan bawaan HP:',
+                textAlign: TextAlign.center,
+              ),
+              if (keyboards.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text('Keyboard', style: theme.textTheme.titleSmall),
+                for (final p in keyboards) Text(p.label),
+                const SizedBox(height: 4),
+                const Text(
+                  'Nonaktifkan keyboard ini, lalu pakai keyboard bawaan HP.',
+                  textAlign: TextAlign.center,
+                ),
+                TextButton(
+                  onPressed: () => onOpenSettings(true),
+                  child: const Text('Buka pengaturan keyboard'),
+                ),
+              ],
+              if (services.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text('Aksesibilitas', style: theme.textTheme.titleSmall),
+                for (final p in services) Text(p.label),
+                TextButton(
+                  onPressed: () => onOpenSettings(false),
+                  child: const Text('Buka pengaturan aksesibilitas'),
+                ),
+              ],
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: onRetry,
+                child: const Text('Periksa lagi'),
+              ),
             ],
           ),
         ),

@@ -31,6 +31,18 @@ mode terkunci.
 - **Sesi bersih**: cookie, cache, local storage, dan clipboard dibersihkan saat
   mulai dan selesai ujian.
 
+- **Hanya keyboard dan layanan aksesibilitas bawaan HP.** Keyboard pihak
+  ketiga bisa punya pencarian internet, terjemahan, atau asisten AI sendiri,
+  dan layanan aksesibilitas bisa membaca isi layar. Sebelum layar disematkan,
+  Aegis memeriksa semua keyboard dan layanan aksesibilitas yang aktif. Kalau
+  ada yang bukan bawaan HP (aplikasi sistem), ujian belum bisa dimulai, dan
+  mahasiswa diarahkan ke pengaturan untuk mematikannya. Kalau ada yang
+  diaktifkan saat ujian, misalnya lewat USB dari komputer, kejadian itu
+  dicatat sebagai pelanggaran.
+- **Isi layar hanya untuk alat aksesibilitas** (Android 14+): aplikasi lain
+  tidak bisa membaca isi ujian lewat layanan aksesibilitas.
+- **Jendela melayang aplikasi lain disembunyikan** (Android 12+), misalnya
+  bubble chat.
 - **Config key di user agent**: setiap request membawa
   `Aegis/1.0 AegisConfigKey/<sha256>`, sehingga server ujian bisa menolak akses
   dari browser biasa atau dari konfigurasi palsu.
@@ -157,5 +169,8 @@ bila dialog sematkan tidak muncul.
 - Pelanggaran dilaporkan ke server hanya untuk QR `AEGIS2:`; QR lain hanya menampilkannya di perangkat.
 - Tanpa *device owner*, siswa tetap bisa menghapus (uninstall) aplikasi atau
   menghapus datanya lewat Pengaturan, sehingga sesi tersimpan ikut hilang.
+- Keyboard bawaan HP tetap diizinkan, termasuk fitur bawaannya (misalnya
+  terjemahan di Gboard). Di bawah Android 12, jendela melayang aplikasi lain
+  tidak bisa disembunyikan.
 - Blokir screenshot belum berlaku di iOS (iOS tidak menyediakan pemblokiran
   screenshot yang setara).

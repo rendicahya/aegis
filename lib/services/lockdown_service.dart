@@ -6,11 +6,35 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 
 /// Dart side of the `aegis/lockdown` platform channel (see MainActivity.kt).
+/// A keyboard or accessibility service that may not be enabled during an
+/// exam, because it didn't come with the phone.
+class EnvironmentProblem {
+  const EnvironmentProblem({required this.isKeyboard, required this.label});
+
+  factory EnvironmentProblem._fromMap(Object? map) {
+    final m = map is Map ? map : const {};
+    return EnvironmentProblem(
+      isKeyboard: m['kind'] == 'keyboard',
+      label: m['label'] is String ? m['label'] as String : '?',
+    );
+  }
+
+  final bool isKeyboard;
+  final String label;
+
+  @override
+  String toString() =>
+      '${isKeyboard ? 'keyboard' : 'layanan aksesibilitas'} "$label"';
+}
+
 class LockdownService {
-  LockdownService({this.onFocusChanged}) {
+  LockdownService({this.onFocusChanged, this.onEnvironmentChanged}) {
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'focusChanged') {
-        onFocusChanged?.call(call.arguments as bool);
+      switch (call.method) {
+        case 'focusChanged':
+          onFocusChanged?.call(call.arguments as bool);
+        case 'environmentChanged':
+          onEnvironmentChanged?.call(_problems(call.arguments));
       }
     });
   }
@@ -20,6 +44,28 @@ class LockdownService {
   /// Called with `false` when the exam window loses focus (notification shade,
   /// system dialog, another app on top) and `true` when it regains it.
   final void Function(bool hasFocus)? onFocusChanged;
+
+  /// Called during an exam when the enabled keyboards or accessibility
+  /// services change, with what is now enabled that isn't allowed.
+  final void Function(List<EnvironmentProblem> problems)? onEnvironmentChanged;
+
+  static List<EnvironmentProblem> _problems(Object? list) => [
+    if (list is List) ...list.map(EnvironmentProblem._fromMap),
+  ];
+
+  /// Enabled keyboards and accessibility services that didn't come with the
+  /// phone. They could search, translate, or read the exam off the screen, so
+  /// they have to be turned off before an exam starts.
+  Future<List<EnvironmentProblem>> environmentProblems() async => _problems(
+    await _channel.invokeMethod<List<Object?>>('environmentProblems'),
+  );
+
+  /// Opens the keyboard settings, or the accessibility settings.
+  Future<void> openSettings({required bool keyboard}) =>
+      _channel.invokeMethod<void>(
+        'openSettings',
+        keyboard ? 'keyboard' : 'accessibility',
+      );
 
   /// Lockdown is implemented on Android only for now. iOS needs Assessment
   /// Mode (AEAssessmentSession) and a Mac to build; see README.
