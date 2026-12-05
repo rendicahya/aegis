@@ -94,6 +94,17 @@ void main() {
       expect(config.allowsEmail('x@c.example'), isFalse);
     });
 
+    test('a whole address lets only that account in', () {
+      final config = withDomains([
+        'student.example.ac.id',
+        'Dosen@Example.ac.id',
+      ]);
+      expect(config.allowsEmail('dosen@example.ac.id'), isTrue);
+      expect(config.allowsEmail('lain@example.ac.id'), isFalse);
+      expect(config.allowsEmail('x.dosen@example.ac.id'), isFalse);
+      expect(config.allowsEmail('budi@student.example.ac.id'), isTrue);
+    });
+
     for (final d in [42, '', 'localhost', '@a.example', 'a b.example', []]) {
       test('rejects ${d is String ? '"$d"' : d}', () {
         expect(() => withDomains(d), throwsA(isA<ExamConfigException>()));

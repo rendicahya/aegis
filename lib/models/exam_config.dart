@@ -64,13 +64,16 @@ class ExamConfig {
 
   static final _examKeyPattern = RegExp(r'^[A-Za-z0-9_-]{16,128}$');
 
-  /// The email domains whose accounts may take an encrypted exam (`d`, one
-  /// domain or a list), lower case; empty for any account. The exam's server
-  /// enforces this too; Aegis checks at sign-in so a student who picked the
-  /// wrong account can pick again before the phone is locked.
+  /// The accounts that may take an encrypted exam (`d`, one entry or a list),
+  /// lower case: an email domain such as `kampus.ac.id`, or a whole address
+  /// such as the teacher's own, to try the exam; empty for any account. The
+  /// exam's server enforces this too; Aegis checks at sign-in so a student
+  /// who picked the wrong account can pick again before the phone is locked.
   final List<String> emailDomains;
 
-  static final _domainPattern = RegExp(r'^[a-z0-9-]+(\.[a-z0-9-]+)+$');
+  static final _domainPattern = RegExp(
+    r'^([a-z0-9._%+-]+@)?[a-z0-9-]+(\.[a-z0-9-]+)+$',
+  );
 
   static List<String> _parseEmailDomains(Object? value) {
     if (value == null) return const [];
@@ -89,7 +92,9 @@ class ExamConfig {
   bool allowsEmail(String email) {
     if (emailDomains.isEmpty) return true;
     final lower = email.trim().toLowerCase();
-    return emailDomains.any((d) => lower.endsWith('@$d'));
+    return emailDomains.any(
+      (d) => d.contains('@') ? lower == d : lower.endsWith('@$d'),
+    );
   }
 
   static const scheme = 'aegis:';

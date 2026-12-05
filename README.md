@@ -105,7 +105,8 @@ mahasiswa tidak bisa membaca dari mana soal diambil.
    di QR (default 3, 0 = tanpa batas), dan halaman bisa membacanya di
    `window.__aegis.maxViolations`.
 5. **Domain email.** QR bisa membatasi akun yang boleh ikut ujian (field
-   opsional `d`: satu domain, misalnya `"kampus.ac.id"`, atau daftar domain).
+   opsional `d`: satu domain, misalnya `"kampus.ac.id"`, atau daftar domain;
+   alamat email lengkap juga boleh, misalnya email dosen untuk mencoba ujian).
    Aegis menolak akun lain di layar login, sebelum HP dikunci, sehingga
    mahasiswa bisa memilih akun lagi. Server ujian juga harus menolaknya.
 6. **Kunci ujian.** QR bisa membawa kunci rahasia per ujian (field opsional `k`,

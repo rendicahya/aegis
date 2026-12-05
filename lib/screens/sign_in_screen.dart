@@ -28,7 +28,9 @@ class _SignInScreenState extends State<SignInScreen> {
     try {
       final identity = await GoogleAuth.signIn();
       if (!mounted) return;
-      final domains = widget.config.emailDomains;
+      // Whole addresses in the list are the teacher's; students are told
+      // the domains.
+      final domains = widget.config.emailDomains.where((d) => !d.contains('@'));
       if (!widget.config.allowsEmail(identity.email)) {
         setState(() {
           _busy = false;
