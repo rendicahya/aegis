@@ -36,8 +36,9 @@ class ExamConfigException implements Exception {
 ///
 /// Exams from the exam web app come as `AEGIS2:` codes, encrypted (see [QrCrypto]) so
 /// students can't read where the questions come from:
-/// `{"v": 2, "u": "<exam page>", "p": [iterations, "<salt>", "<hash>"], "m": 3}`,
-/// `p` being the quit password and `m` the optional `maxViolations` as above.
+/// `{"v": 2, "u": "<exam page>", "p": [iterations, "<salt>", "<hash>"], ...}`
+/// with optional `"m": 3` and `"k": "<exam key>"`; `p` is the quit password,
+/// `m` the `maxViolations` as above and `k` the [examKey].
 /// For those the student signs in with Google first ([signIn]), and the exam
 /// page learns who they are.
 class ExamConfig {
@@ -50,7 +51,16 @@ class ExamConfig {
     required this.configKey,
     this.signIn = false,
     this.maxViolations = defaultMaxViolations,
+    this.examKey,
   });
+
+  /// The exam's own secret from an encrypted code (`k`), handed to the exam
+  /// page, whose server only lets a student start the exam with it. It is
+  /// only in the encrypted QR, so a leaked exam address alone can't be opened
+  /// in an ordinary browser.
+  final String? examKey;
+
+  static final _examKeyPattern = RegExp(r'^[A-Za-z0-9_-]{16,128}$');
 
   static const scheme = 'aegis:';
   static const supportedVersion = 1;
@@ -182,6 +192,14 @@ class ExamConfig {
     } on FormatException catch (e) {
       throw ExamConfigException(e.message);
     }
+    return fromEncryptedPayload(text, data);
+  }
+
+  /// The config in a decrypted `AEGIS2:` code [text], whose content is [data].
+  static ExamConfig fromEncryptedPayload(
+    String text,
+    Map<String, dynamic> data,
+  ) {
     if (data['v'] != 2) {
       throw ExamConfigException(
         'Versi QR tidak didukung (${data['v']}). Perbarui aplikasi Aegis.',
@@ -207,9 +225,14 @@ class ExamConfig {
         'Minta dosen membuat ulang QR.',
       );
     }
+    final k = data['k'];
+    if (k != null && (k is! String || !_examKeyPattern.hasMatch(k))) {
+      throw ExamConfigException('Kunci ujian di QR tidak valid.');
+    }
     return ExamConfig(
       raw: text,
       name: 'Ujian',
+      examKey: k as String?,
       url: url,
       allowedHosts: [url.host.toLowerCase()],
       quitPassword: quitPassword,

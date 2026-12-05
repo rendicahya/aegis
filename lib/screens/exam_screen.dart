@@ -171,6 +171,7 @@ class _ExamScreenState extends State<ExamScreen> {
       'platform': 'android',
       'app': 'Aegis/1.1',
       'maxViolations': _config.maxViolations,
+      'examKey': ?_config.examKey,
       if (identity != null) ...{
         'idToken': identity.idToken,
         'email': identity.email,

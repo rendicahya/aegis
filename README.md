@@ -90,6 +90,12 @@ mahasiswa tidak bisa membaca dari mana soal diambil.
    belum terkirim masih bisa dikirim. Batasnya diambil dari field opsional `m`
    di QR (default 3, 0 = tanpa batas), dan halaman bisa membacanya di
    `window.__aegis.maxViolations`.
+6. **Kunci ujian.** QR bisa membawa kunci rahasia per ujian (field opsional `k`,
+   16–128 karakter base64url). Aegis meneruskannya ke halaman sebagai
+   `window.__aegis.examKey`. Server ujian hanya mengizinkan mahasiswa memulai
+   ujian dengan kunci itu, jadi alamat ujian yang bocor saja tidak bisa
+   dipakai di browser biasa. Kunci itu hanya bisa dibaca dengan kunci privat QR
+   di dalam Aegis.
 5. Halaman melaporkan statusnya lewat channel `AegisBridge`. Saat keluar, Aegis
    memperingatkan bila masih ada jawaban yang belum terkirim ke server.
 

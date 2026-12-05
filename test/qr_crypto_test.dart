@@ -37,6 +37,32 @@ void main() {
     expect(await config.checkQuitPassword('salah12345'), isFalse);
   });
 
+  group('exam key (k)', () {
+    final payload = QrCrypto.decrypt(examCode, testPrivateKey);
+    ExamConfig withKey(Object? k) =>
+        ExamConfig.fromEncryptedPayload(examCode, {...payload, 'k': k});
+
+    test('is optional', () {
+      expect(
+        ExamConfig.parse(examCode, privateKey: testPrivateKey).examKey,
+        isNull,
+      );
+    });
+
+    test('is kept when valid', () {
+      expect(
+        withKey('Zm9vYmFyLWtleS0xMjM0NQ').examKey,
+        'Zm9vYmFyLWtleS0xMjM0NQ',
+      );
+    });
+
+    for (final k in [42, '', 'short', 'has spaces in it !!', 'x' * 129]) {
+      test('rejects ${k.toString().length > 20 ? 'long key' : '"$k"'}', () {
+        expect(() => withKey(k), throwsA(isA<ExamConfigException>()));
+      });
+    }
+  });
+
   test('a changed code or another key is refused', () {
     final changed =
         '${examCode.substring(0, 60)}${examCode[60] == 'A' ? 'B' : 'A'}${examCode.substring(61)}';
