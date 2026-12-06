@@ -487,9 +487,11 @@ class _PinPrompt extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               const Text(
-                'Pilih "Sematkan" / "Pin" pada dialog yang muncul. Jika dialog tidak '
-                'muncul, aktifkan "Sematkan aplikasi" (App pinning) di Pengaturan > '
-                'Keamanan, lalu coba lagi.',
+                'Selama ujian, HP dikunci di Aegis: aplikasi lain, beranda, dan '
+                'notifikasi tidak bisa dibuka. Pilih "Sematkan" / "Pin" pada '
+                'dialog yang muncul. Jika dialog tidak muncul, aktifkan '
+                '"Sematkan aplikasi" (App pinning) di Pengaturan > Keamanan, '
+                'lalu coba lagi.',
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),

@@ -32,13 +32,8 @@ class AegisApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: seed),
         useMaterial3: true,
       ),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: seed,
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
-      ),
+      // Always light, also when the phone is in dark mode.
+      themeMode: ThemeMode.light,
       home: session == null
           ? const HomeScreen()
           : ExamScreen.restore(session: session!),

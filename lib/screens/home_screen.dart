@@ -30,7 +30,7 @@ class HomeScreen extends StatelessWidget {
                   Text('Aegis', style: theme.textTheme.displaySmall),
                   const SizedBox(height: 8),
                   Text(
-                    'Browser ujian aman',
+                    'Browser Khusus Ujian',
                     style: theme.textTheme.titleMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -54,8 +54,9 @@ class HomeScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      'Selama ujian, layar akan disematkan, tangkapan layar diblokir, '
-                      'dan setiap upaya keluar aplikasi dicatat.',
+                      'Selama ujian, HP terkunci di Aegis sehingga tidak bisa '
+                      'membuka aplikasi lain, tangkapan layar diblokir, dan '
+                      'setiap upaya keluar dicatat.',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodySmall,
                     ),
