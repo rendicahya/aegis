@@ -6,13 +6,13 @@ mode terkunci.
 
 ## Fitur (Android)
 
-- **Screen pinning (lock task)**: siswa tidak bisa pindah aplikasi. Ujian baru
-  dimuat setelah layar tersemat.
+- **Kunci layar (screen pinning / lock task)**: siswa tidak bisa pindah
+  aplikasi. Ujian baru dimuat setelah layar terkunci.
 - **Blokir tangkapan & rekam layar** (`FLAG_SECURE`) di seluruh aplikasi, termasuk
   thumbnail di menu Recent dan casting. Layar tetap menyala selama ujian.
 - **Quit password wajib**: sesi ujian hanya bisa diakhiri dengan quit password
   dari dosen. QR tanpa quit password ditolak.
-- **Deteksi pelanggaran**: sematan dilepas, panel notifikasi ditarik, dialog
+- **Deteksi pelanggaran**: kunci layar dilepas, panel notifikasi ditarik, dialog
   sistem, atau aplikasi ditinggalkan. Muncul layar merah yang hanya bisa
   ditutup dengan quit password.
 - **Batas pelanggaran** (`maxViolations`, default 3): pada pelanggaran ke-N
@@ -33,7 +33,7 @@ mode terkunci.
 
 - **Hanya keyboard bawaan HP, tanpa layanan aksesibilitas.** Keyboard pihak
   ketiga bisa punya pencarian internet, terjemahan, atau asisten AI sendiri,
-  dan layanan aksesibilitas bisa membaca isi layar. Sebelum layar disematkan,
+  dan layanan aksesibilitas bisa membaca isi layar. Sebelum layar dikunci,
   Aegis memeriksa keyboard dan layanan aksesibilitas yang aktif. Kalau ada
   keyboard yang bukan bawaan HP (aplikasi sistem), atau layanan aksesibilitas
   apa pun (termasuk pembaca layar bawaan), ujian belum bisa dimulai, dan
@@ -149,7 +149,7 @@ flutter build apk --release --dart-define-from-file=secrets.json
 ```
 
 Di HP uji, aktifkan **Sematkan aplikasi / App pinning** (Pengaturan > Keamanan)
-bila dialog sematkan tidak muncul.
+bila dialog kunci layar tidak muncul.
 
 ### Struktur
 

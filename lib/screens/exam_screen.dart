@@ -164,7 +164,7 @@ class _ExamScreenState extends State<ExamScreen> {
         _flag(pending);
       }
     } else if (_phase == _Phase.running && !locked) {
-      _flag('Sematan layar dilepas.');
+      _flag('Kunci layar dilepas.');
     }
     // A stopped exam still loads its page, under the overlay, so the page
     // can send answers waiting for a connection and learn the exam was stopped.
@@ -482,16 +482,17 @@ class _PinPrompt extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               Text(
-                'Sematkan layar untuk memulai',
+                'Kunci layar untuk memulai',
                 style: theme.textTheme.titleLarge,
               ),
               const SizedBox(height: 12),
               const Text(
                 'Selama ujian, HP dikunci di Aegis: aplikasi lain, beranda, dan '
-                'notifikasi tidak bisa dibuka. Pilih "Sematkan" / "Pin" pada '
-                'dialog yang muncul. Jika dialog tidak muncul, aktifkan '
-                '"Sematkan aplikasi" (App pinning) di Pengaturan > Keamanan, '
-                'lalu coba lagi.',
+                'notifikasi tidak bisa dibuka. Setujui dialog Android yang '
+                'muncul (tombolnya bisa bertuliskan "Sematkan", "Pin", atau '
+                '"Mulai"). Jika dialog tidak muncul, aktifkan "Sematkan '
+                'aplikasi" / "App pinning" di Pengaturan > Keamanan, lalu '
+                'coba lagi.',
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
